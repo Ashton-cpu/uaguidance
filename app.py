@@ -319,7 +319,7 @@ def free_slots(db, counselor, day, dur):
                       "AND day=? AND status!='Cancelled'", (counselor, day)).fetchall()
     out = []
     for a, b in WORK_BLOCKS:
-        for s in range(a, b - dur + 1, dur):
+        for s in range(a, b - dur + 1, 15):
             clash = any(s < x["start"] + x["dur"] and x["start"] < s + dur for x in busy)
             out.append({"start": s, "label": fmt_time(s), "free": not clash})
     return out

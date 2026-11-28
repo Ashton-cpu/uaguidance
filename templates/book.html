@@ -216,7 +216,7 @@
   <h1 class="book-title">Book an Appointment</h1>
   <p class="book-sub">Fill in your details and choose a schedule with your assigned counselor.</p>
 
-  <div class="book-card card" id="booking-form" data-cfg="{{ cfg }}">
+  <div class="book-card" id="booking-form" data-cfg="{{ cfg }}">
     <ol class="steps">
       <li id="p1">1 Details</li>
       <li id="p2">2 Verify</li>
@@ -272,11 +272,11 @@
     <div id="s3" hidden>
       <h2>Service &amp; Schedule</h2>
       <label>Select a service</label>
-      <div class="row" id="svc"></div>
+      <div class="chip-group" id="svc"></div>
       <label style="margin-top:22px">Pick a date</label>
-      <div class="row" id="days"></div>
+      <div class="chip-group" id="days"></div>
       <label style="margin-top:16px">Available time slots</label>
-      <div class="row mute" id="slots" style="margin-top:10px"></div>
+      <div class="chip-group" id="slots"></div>
       <label for="nt">Note for the counselor <span style="font-weight:400;color:var(--mute)">(optional)</span></label>
       <textarea id="nt" rows="3" maxlength="300" placeholder="Anything you'd like your counselor to know beforehand…"></textarea>
     </div>
