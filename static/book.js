@@ -31,7 +31,7 @@
     return PROG_LABELS[key] || key;
   }
 
-  var root = document.querySelector(".card[data-cfg]");
+  var root = document.querySelector("[data-cfg]");
   if (!root) return;
   var submit = root.querySelector('button[id="book"]');
   var cfg = JSON.parse(root.dataset.cfg);
