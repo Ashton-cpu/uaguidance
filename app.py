@@ -91,7 +91,7 @@ app.config.update(
 # OFFICE SETTINGS (edit here if counselors, programs or hours change)
 # --------------------------------------------------------------------------
 COUNSELORS = {
-    "lorna": ("Ms. Lorna Basmayor", [
+    "lorna.basmayor@ua.edu.ph": ("Ms. Lorna Basmayor", [
         "Bachelor of Secondary Education major in Values Education, Religious Education",
         "Bachelor of Science in Accountancy",
         "Bachelor of Science in Accounting Information System",
@@ -99,27 +99,27 @@ COUNSELORS = {
         "Bachelor of Science in Business Management major in Operations Management",
         "Bachelor of Science in Business Management major in Marketing Management"
     ]),
-    "paige": ("Ms. Paige Tayag", [
+    "paige.tayag@ua.edu.ph": ("Ms. Paige Tayag", [
         "Bachelor of Science in Nursing"
     ]),
-    "maria": ("Ms. Maria Assunta Elia Evaristo", [
+    "mariaassuntaelia.evaristo@ua.edu.ph": ("Ms. Maria Assunta Elia Evaristo", [
         "Bachelor of Science in Hospitality Management",
         "Bachelor of Science in Tourism Management",
         "Bachelor of Science in Pharmacy"
     ]),
-    "mica": ("Ms. Mica Manaloto", [
-    "Bachelor of Science in Human Services",
-    "Bachelor of Arts in Communication",
-    "Bachelor of Science in Psychology",
-    "Bachelor of Science in Criminology",
-    "Bachelor of Science in Information Technology"
+    "mica.manaloto@ua.edu.ph": ("Ms. Mica Manaloto", [
+        "Bachelor of Science in Human Services",
+        "Bachelor of Arts in Communication",
+        "Bachelor of Science in Psychology",
+        "Bachelor of Science in Criminology",
+        "Bachelor of Science in Information Technology"
     ]),
-        "bella": ("Ms. Maria Bella O. Macapagal", [
+    "mariabella.macapagal@ua.edu.ph": ("Ms. Maria Bella O. Macapagal", [
         "Bachelor of Science in Civil Engineering",
         "Bachelor of Science in Industrial Engineering",
         "Bachelor of Science in Computer Engineering",
         "Bachelor of Science in Architecture"
-]),
+    ]),
 }
 PROGRAM_TO_COUNSELOR = {p: u for u, (_, progs) in COUNSELORS.items() for p in progs}
 WORK_BLOCKS = [(480, 720), (780, 960)]  # 8:00-12:00 and 1:00-4:00 (minutes)
