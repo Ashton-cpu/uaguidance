@@ -159,15 +159,6 @@
 {% set pending_items   = pending %}
 {% set confirmed_items = confirmed %}
 {% set cancelled_items = cancelled %}
-{% for i in items %}
-  {% if i.a.status == 'Pending'   %}{% set pending_items   = pending_items   + [i] %}{% endif %}
-{% endfor %}
-{% for i in items %}
-  {% if i.a.status == 'Confirmed' %}{% set confirmed_items = confirmed_items + [i] %}{% endif %}
-{% endfor %}
-{% for i in items %}
-  {% if i.a.status == 'Cancelled' %}{% set cancelled_items = cancelled_items + [i] %}{% endif %}
-{% endfor %}
 
 <div class="dash-header">
   <h1>Dashboard</h1>
