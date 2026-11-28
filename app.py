@@ -122,8 +122,8 @@ COUNSELORS = {
 ]),
 }
 PROGRAM_TO_COUNSELOR = {p: u for u, (_, progs) in COUNSELORS.items() for p in progs}
-SERVICES = {"Counseling": 30, "Initial interview": 15, "Routine interview": 15}
-WORK_BLOCKS = [(450, 720), (780, 990)]  # 7:30-12:00 and 1:00-4:30 (minutes)
+WORK_BLOCKS = [(480, 720), (780, 960)]  # 8:00-12:00 and 1:00-4:00 (minutes)
+SERVICES = {"Counseling": 60, "Initial interview": 60, "Routine interview": 60}
 MAX_ACTIVE_PER_STUDENT = 2
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
