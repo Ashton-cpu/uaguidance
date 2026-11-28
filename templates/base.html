@@ -10,7 +10,14 @@
 </head>
 <body class="{% block body_class %}{% endblock %}">
 <header class="bar"><div class="bar-in">
-  <a class="logo" href="{{ url_for('home') }}"><img src="{{ url_for('static', filename='logo.jpg') }}" alt="University of the Assumption seal"><div><small>University of the Assumption</small><b>GinhawUA Center and Admissions Office</b></div></a>
+  <a class="logo" href="{{ url_for('home') }}">
+    <img class="logo-ua" src="{{ url_for('static', filename='ualogo.jpg') }}" alt="University of the Assumption seal">
+    <div class="logo-text">
+      <span class="logo-univ">UNIVERSITY <em>of the</em> ASSUMPTION</span>
+      <span class="logo-office">GinhawUA Center and Admissions Office</span>
+    </div>
+    <img class="logo-guidance" src="{{ url_for('static', filename='logo.jpg') }}" alt="GinhawUA Center and Admissions Office seal">
+  </a>
   <input type="checkbox" id="navt" class="navt" aria-label="Toggle menu">
   <label for="navt" class="burger" aria-hidden="true"><span></span><span></span><span></span></label>
   <nav class="nav" aria-label="Main">
