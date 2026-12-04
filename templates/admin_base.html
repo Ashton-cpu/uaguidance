@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf" content="{{ csrf_token() }}">
+<title>{% block title %}Admin Panel{% endblock %} — UA GinhawUA</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='layout-3') }}">
+<style>
+  :root { --navy:#1a2456; --gold:#c9a227; --ok:#1a7a4a; --warn:#b45309; --err:#b42318; --soft:#f4f6fb; --line:#e8eaf0; --mute:#8a8fa8; --ink:#222; }
+  body { margin:0; font-family:'Segoe UI',Arial,sans-serif; background:var(--soft); display:flex; min-height:100vh; flex-direction:column; }
+  .admin-wrap { display:flex; flex:1; min-height:0; }
+
+  /* Sidebar */
+  .sidebar { width:220px; background:var(--navy); color:#fff; display:flex; flex-direction:column; flex-shrink:0; }
+  .sidebar-logo { padding:20px 18px 16px; border-bottom:1px solid rgba(255,255,255,.12); }
+  .sidebar-logo .logo-top { font-size:10px; color:var(--gold); letter-spacing:1.5px; text-transform:uppercase; margin:0 0 2px; }
+  .sidebar-logo .logo-main { font-size:14px; font-weight:700; color:#fff; margin:0; }
+  .sidebar-logo .logo-sub { font-size:11px; color:rgba(255,255,255,.55); margin:4px 0 0; }
+  .sidebar nav { padding:12px 0; flex:1; }
+  .sidebar nav a { display:flex; align-items:center; gap:10px; padding:10px 18px; color:rgba(255,255,255,.75); text-decoration:none; font-size:13.5px; border-left:3px solid transparent; transition:background .15s, color .15s; }
+  .sidebar nav a:hover, .sidebar nav a.active { background:rgba(255,255,255,.08); color:#fff; border-left-color:var(--gold); }
+  .sidebar nav a .icon { width:18px; text-align:center; font-size:15px; }
+  .sidebar-footer { padding:12px 18px; border-top:1px solid rgba(255,255,255,.12); font-size:12px; color:rgba(255,255,255,.45); }
+  .sidebar-footer form button { background:none; border:none; color:rgba(255,255,255,.65); cursor:pointer; font-size:13px; padding:0; text-decoration:underline; }
+  .sidebar-footer form button:hover { color:#fff; }
+
+  /* Main content */
+  .admin-main { flex:1; overflow:auto; padding:28px 32px; }
+  .admin-header { margin:0 0 24px; }
+  .admin-header h1 { margin:0 0 4px; font-size:24px; color:var(--navy); }
+  .admin-header p { margin:0; color:var(--mute); font-size:13px; }
+
+  /* Cards / panels */
+  .panel { background:#fff; border:1px solid var(--line); border-radius:12px; padding:20px 24px; margin-bottom:20px; box-shadow:0 2px 8px rgba(20,41,95,.05); }
+  .panel h3 { margin:0 0 14px; font-size:15px; color:var(--navy); border-bottom:1px solid var(--line); padding-bottom:10px; }
+
+  /* Stats row */
+  .stats-row { display:flex; gap:14px; flex-wrap:wrap; margin-bottom:24px; }
+  .stat-card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px 22px; min-width:120px; box-shadow:0 2px 8px rgba(20,41,95,.05); flex:1; }
+  .stat-card .num { font:700 30px Georgia,serif; color:var(--navy); line-height:1; }
+  .stat-card .lbl { font-size:11px; font-weight:700; color:var(--mute); margin-top:5px; text-transform:uppercase; letter-spacing:.06em; }
+  .stat-card.c-pending .num { color:var(--warn); }
+  .stat-card.c-ok .num { color:var(--ok); }
+  .stat-card.c-cancel .num { color:#999; }
+
+  /* Table */
+  .tbl-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th { text-align:left; padding:8px 12px; font-size:11px; font-weight:700; color:var(--mute); text-transform:uppercase; letter-spacing:.06em; border-bottom:2px solid var(--line); }
+  td { padding:10px 12px; border-bottom:1px solid var(--line); color:var(--ink); vertical-align:top; }
+  tr:last-child td { border-bottom:none; }
+  tr:hover td { background:#fafbfd; }
+
+  /* Badges */
+  .badge-status { font-size:11px; font-weight:700; padding:3px 10px; border-radius:20px; text-transform:uppercase; letter-spacing:.05em; white-space:nowrap; }
+  .badge-status.Pending { background:#fff3e0; color:var(--warn); }
+  .badge-status.Confirmed { background:#e6f4ec; color:var(--ok); }
+  .badge-status.Cancelled { background:#f2f2f2; color:#888; }
+
+  /* Buttons */
+  .btn-sm { font-size:12px; padding:4px 10px; border-radius:6px; border:1px solid var(--line); background:#fff; cursor:pointer; text-decoration:none; color:var(--ink); display:inline-block; }
+  .btn-sm:hover { background:var(--soft); }
+  .btn-sm.danger { color:var(--err); border-color:var(--err); }
+  .btn-sm.danger:hover { background:#fde8e8; }
+  .btn-sm.ok { color:var(--ok); border-color:var(--ok); }
+  .btn-sm.ok:hover { background:#e6f4ec; }
+  .btn-sm.primary { background:var(--navy); color:#fff; border-color:var(--navy); }
+  .btn-sm.primary:hover { background:#14295e; }
+
+  /* Forms */
+  .form-row { display:flex; gap:14px; flex-wrap:wrap; margin-bottom:14px; }
+  .form-group { display:flex; flex-direction:column; flex:1; min-width:160px; }
+  .form-group label { font-size:12px; font-weight:600; color:var(--mute); margin-bottom:4px; text-transform:uppercase; letter-spacing:.05em; }
+  .form-group input, .form-group select { padding:8px 10px; border:1px solid var(--line); border-radius:7px; font-size:13.5px; color:var(--ink); background:#fff; }
+  .form-group input:focus, .form-group select:focus { outline:none; border-color:var(--navy); }
+
+  /* Filters bar */
+  .filter-bar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; align-items:flex-end; }
+  .filter-bar select, .filter-bar input { padding:7px 10px; border:1px solid var(--line); border-radius:7px; font-size:13px; background:#fff; }
+
+  /* Alert */
+  .flash { padding:10px 16px; border-radius:8px; margin-bottom:16px; font-size:13.5px; }
+  .flash.ok { background:#e6f4ec; color:var(--ok); border-left:4px solid var(--ok); }
+  .flash.err { background:#fde8e8; color:var(--err); border-left:4px solid var(--err); }
+
+  /* Audit log */
+  .log-row td { font-size:12.5px; }
+  .log-actor { font-weight:600; color:var(--navy); }
+  .log-action { color:var(--mute); }
+
+  /* Mobile */
+  @media(max-width:680px) {
+    .admin-wrap { flex-direction:column; }
+    .sidebar { width:100%; flex-direction:row; flex-wrap:wrap; }
+    .sidebar-logo { flex:1; }
+    .sidebar nav { display:flex; flex-wrap:wrap; padding:6px; }
+    .sidebar nav a { padding:8px 10px; border-left:none; border-bottom:2px solid transparent; font-size:12px; }
+    .sidebar nav a.active, .sidebar nav a:hover { border-bottom-color:var(--gold); border-left-color:transparent; }
+    .sidebar-footer { width:100%; }
+    .admin-main { padding:16px; }
+  }
+</style>
+{% block styles %}{% endblock %}
+</head>
+<body>
+<div class="admin-wrap">
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <p class="logo-top">University of the Assumption</p>
+      <p class="logo-main">GinhawUA Center</p>
+      <p class="logo-sub">Admin Panel</p>
+    </div>
+    <nav>
+      <a href="{{ url_for('admin_dashboard') }}" class="{{ 'active' if request.endpoint == 'admin_dashboard' }}"><span class="icon">🏠</span> Dashboard</a>
+      <a href="{{ url_for('admin_appointments') }}" class="{{ 'active' if request.endpoint == 'admin_appointments' }}"><span class="icon">📅</span> Appointments</a>
+      <a href="{{ url_for('admin_counselors') }}" class="{{ 'active' if request.endpoint in ('admin_counselors','admin_add_counselor','admin_edit_counselor') }}"><span class="icon">👥</span> Counselors</a>
+      <a href="{{ url_for('admin_audit') }}" class="{{ 'active' if request.endpoint == 'admin_audit' }}"><span class="icon">📋</span> Audit Log</a>
+      <a href="{{ url_for('admin_settings') }}" class="{{ 'active' if request.endpoint == 'admin_settings' }}"><span class="icon">⚙️</span> Settings</a>
+    </nav>
+    <div class="sidebar-footer">
+      Logged in as <strong>Admin</strong><br>
+      <form method="post" action="{{ url_for('admin_logout') }}" style="margin-top:6px;">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <button type="submit">Log out</button>
+      </form>
+    </div>
+  </aside>
+  <main class="admin-main">
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in msgs %}
+    <div class="flash {{ cat }}">{{ msg }}</div>
+    {% endfor %}
+    {% endwith %}
+    {% block body %}{% endblock %}
+  </main>
+</div>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

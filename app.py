@@ -27,7 +27,7 @@ from email.message import EmailMessage
 from functools import wraps
 
 import idea_crypto
-from flask import (Flask, abort, g, jsonify, redirect, render_template,
+from flask import (Flask, abort, flash, g, jsonify, redirect, render_template,
                    request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -193,6 +193,10 @@ CREATE INDEX IF NOT EXISTS ix_slot ON appointments(counselor, day);
 CREATE TABLE IF NOT EXISTS audit(
     id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, actor TEXT,
     action TEXT, detail TEXT);
+CREATE TABLE IF NOT EXISTS pw_reset_tokens(
+    token TEXT PRIMARY KEY, username TEXT NOT NULL, expires REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS settings(
+    key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 PG_SCHEMA = [
@@ -207,6 +211,10 @@ PG_SCHEMA = [
     "CREATE INDEX IF NOT EXISTS ix_slot ON appointments(counselor, day)",
     """CREATE TABLE IF NOT EXISTS audit(
         id SERIAL PRIMARY KEY, ts TEXT, actor TEXT, action TEXT, detail TEXT)""",
+    """CREATE TABLE IF NOT EXISTS pw_reset_tokens(
+        token TEXT PRIMARY KEY, username TEXT NOT NULL, expires DOUBLE PRECISION NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS settings(
+        key TEXT PRIMARY KEY, value TEXT NOT NULL)""",
 ]
 
 
@@ -236,26 +244,28 @@ def update_counselor_names():
         db.close()
 
 def seed():
-    """Create the counselor accounts. Passwords are random and shown ONCE.
-    On Vercel, set COUNSELOR_PW_LORNA, COUNSELOR_PW_PAIGE, COUNSELOR_PW_MARIA, COUNSELOR_PW_BELLA
-    and COUNSELOR_PW_MICA as environment variables so you know the passwords."""
+    """Ensure counselor accounts exist. Passwords come from environment variables.
+    If no env var is set for a counselor, the account is created with a locked
+    placeholder — admin must send a password reset link to activate it.
+    On Vercel, set COUNSELOR_PW_<EMAIL> (uppercased, dots/@ → _) as env vars."""
     db = connect()
+    PLACEHOLDER = generate_password_hash(secrets.token_hex(32))  # unusable password
     for user, (name, _) in COUNSELORS.items():
-        env_pw = os.environ.get(f"COUNSELOR_PW_{user.upper()}")
+        env_key = "COUNSELOR_PW_" + re.sub(r"[^A-Z0-9]", "_", user.upper())
+        env_pw = os.environ.get(env_key)
         existing = db.execute("SELECT pw_hash FROM counselors WHERE username=?", (user,)).fetchone()
         if existing:
-            # keep the password in sync with the environment variable
             if env_pw and not check_password_hash(existing["pw_hash"], env_pw):
                 db.execute("UPDATE counselors SET pw_hash=? WHERE username=?",
                            (generate_password_hash(env_pw), user))
             continue
-        pw = env_pw or secrets.token_urlsafe(9)
+        pw_hash = generate_password_hash(env_pw) if env_pw else PLACEHOLDER
         db.execute("INSERT INTO counselors(username,name,pw_hash) VALUES(?,?,?)",
-                   (user, name, generate_password_hash(pw)))
+                   (user, name, pw_hash))
         if env_pw:
-            print(f"  {user:8} {name:36} password: (from environment variable)")
+            print(f"  {user} — password from environment variable")
         else:
-            print(f"  {user:8} {name:36} password: {pw}")
+            print(f"  {user} — no password set; admin must send reset link")
     db.close()
 
 
@@ -448,6 +458,32 @@ def staff_required(view):
             abort(403)
         return view(*a, **kw)
     return wrapper
+
+
+def admin_required(view):
+    """ROLE GUARD: only the admin session gets through."""
+    @wraps(view)
+    def wrapper(*a, **kw):
+        if not session.get("is_admin"):
+            audit("anonymous", "admin_denied", request.path)
+            return redirect(url_for("admin_login"))
+        return view(*a, **kw)
+    return wrapper
+
+
+# --------------------------------------------------------------------------
+# SETTINGS HELPERS
+# --------------------------------------------------------------------------
+def get_setting(key, default=""):
+    db = get_db()
+    row = db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return row["value"] if row else default
+
+
+def set_setting(key, value):
+    db = get_db()
+    db.execute("INSERT INTO settings(key,value) VALUES(?,?) "
+               "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
 
 
 @app.errorhandler(400)
@@ -852,6 +888,420 @@ def staff_logout():
     audit(session.get("staff", "unknown"), "logout")
     session.clear()
     return redirect(url_for("home"))
+
+
+# --------------------------------------------------------------------------
+# ADMIN ROUTES
+# --------------------------------------------------------------------------
+ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
+ADMIN_PASS = os.environ.get("ADMIN_PASS", "")
+
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if session.get("is_admin"):
+        return redirect(url_for("admin_dashboard"))
+    error = ""
+    if request.method == "POST":
+        u = request.form.get("username", "").strip()
+        p = request.form.get("password", "")
+        if u == ADMIN_USER and ADMIN_PASS and p == ADMIN_PASS:
+            session.clear()
+            session.permanent = True
+            session["is_admin"] = True
+            audit("admin", "admin_login")
+            return redirect(url_for("admin_dashboard"))
+        audit("admin", "admin_login_failed")
+        error = "Incorrect username or password."
+    return render_template("admin_login.html", error=error)
+
+
+@app.post("/admin/logout")
+def admin_logout():
+    audit("admin", "admin_logout")
+    session.clear()
+    session.modified = True
+    resp = redirect(url_for("admin_login"))
+    resp.delete_cookie(app.config.get("SESSION_COOKIE_NAME", "session"))
+    return resp
+
+
+@app.get("/admin")
+@admin_required
+def admin_dashboard():
+    db = get_db()
+    pending   = db.execute("SELECT COUNT(*) c FROM appointments WHERE status='Pending'").fetchone()["c"]
+    confirmed = db.execute("SELECT COUNT(*) c FROM appointments WHERE status='Confirmed'").fetchone()["c"]
+    cancelled = db.execute("SELECT COUNT(*) c FROM appointments WHERE status='Cancelled'").fetchone()["c"]
+    total     = db.execute("SELECT COUNT(*) c FROM appointments").fetchone()["c"]
+    c_count   = db.execute("SELECT COUNT(*) c FROM counselors").fetchone()["c"]
+    rows = db.execute("SELECT * FROM appointments ORDER BY created DESC LIMIT 10").fetchall()
+    # Build counselor lookup from DB
+    all_c = {r["username"]: r["name"] for r in db.execute("SELECT username,name FROM counselors").fetchall()}
+    items = []
+    for r in rows:
+        try:
+            items.append({"a": r, "r": decrypt(r["enc"], r["ref"]), "bad": False,
+                          "cname": all_c.get(r["counselor"], r["counselor"])})
+        except Exception:
+            items.append({"a": r, "r": {}, "bad": True,
+                          "cname": all_c.get(r["counselor"], r["counselor"])})
+    audit("admin", "admin_view_dashboard")
+    return render_template("admin_dashboard.html", pending=pending, confirmed=confirmed,
+                           cancelled=cancelled, total=total, counselor_count=c_count, recent=items)
+
+
+@app.get("/admin/appointments")
+@admin_required
+def admin_appointments():
+    db = get_db()
+    f_counselor = request.args.get("counselor", "")
+    f_status    = request.args.get("status", "")
+    f_date      = request.args.get("date", "")
+    f_ref       = request.args.get("ref", "").strip().upper()
+
+    sql = "SELECT * FROM appointments WHERE 1=1"
+    params = []
+    if f_counselor:
+        sql += " AND counselor=?"; params.append(f_counselor)
+    if f_status:
+        sql += " AND status=?"; params.append(f_status)
+    if f_date:
+        sql += " AND day=?"; params.append(f_date)
+    if f_ref:
+        sql += " AND ref=?"; params.append(f_ref)
+    sql += " ORDER BY day DESC, start"
+
+    rows = db.execute(sql, params).fetchall()
+    all_c = {r["username"]: r["name"] for r in db.execute("SELECT username,name FROM counselors").fetchall()}
+    counselors_list = [{"username": r["username"], "name": r["name"]}
+                       for r in db.execute("SELECT username, name FROM counselors GROUP BY username ORDER BY name").fetchall()]
+    items = []
+    for r in rows:
+        try:
+            items.append({"a": r, "r": decrypt(r["enc"], r["ref"]), "bad": False,
+                          "cname": all_c.get(r["counselor"], r["counselor"])})
+        except Exception:
+            items.append({"a": r, "r": {}, "bad": True,
+                          "cname": all_c.get(r["counselor"], r["counselor"])})
+    return render_template("admin_appointments.html", items=items, counselors=counselors_list,
+                           f_counselor=f_counselor, f_status=f_status, f_date=f_date, f_ref=f_ref)
+
+
+@app.post("/admin/appointments/<ref>/<action>")
+@admin_required
+def admin_appt_action(ref, action):
+    if action not in ("confirm", "cancel", "delete"):
+        abort(404)
+    db = get_db()
+    row = db.execute("SELECT * FROM appointments WHERE ref=?", (ref,)).fetchone()
+    if not row:
+        abort(404)
+    if action == "delete":
+        db.execute("DELETE FROM appointments WHERE ref=?", (ref,))
+        audit("admin", "admin_delete_appt", ref)
+        flash("Appointment deleted.", "ok")
+    else:
+        status = "Confirmed" if action == "confirm" else "Cancelled"
+        db.execute("UPDATE appointments SET status=? WHERE ref=?", (status, ref))
+        audit("admin", f"admin_{action}_appt", ref)
+        # send email notification same as counselor flow
+        try:
+            rec = decrypt(row["enc"], ref)
+            all_c = {r["username"]: r["name"] for r in db.execute("SELECT username,name FROM counselors").fetchall()}
+            cname = all_c.get(row["counselor"], row["counselor"])
+            is_confirmed = status == "Confirmed"
+            status_color = "#1a7a4a" if is_confirmed else "#b91c1c"
+            status_bg    = "#e8f5ee" if is_confirmed else "#fde8e8"
+            status_icon  = "&#10003;" if is_confirmed else "&#10007;"
+            html_status = _html_email(
+                f"Appointment {status} — {ref}", f"Your appointment is now {status.upper()}.",
+                f"""<p style="margin:0 0 4px;font-size:16px;font-weight:bold;color:#1a2456;">Hi {rec['name']},</p>
+                <p style="margin:0 0 24px;font-size:14px;color:#444;">Your appointment status has been updated.</p>
+                <div style="background:{status_bg};border-radius:8px;padding:16px 20px;text-align:center;margin:0 0 24px;">
+                  <p style="margin:0 0 4px;font-size:28px;color:{status_color};">{status_icon}</p>
+                  <p style="margin:0;font-size:18px;font-weight:bold;color:{status_color};">Appointment {status.upper()}</p>
+                </div>
+                <div style="background:#f4f6fb;border-radius:8px;padding:20px 24px;">
+                  <table width="100%" cellpadding="0" cellspacing="0">
+                    <tr><td style="padding:6px 0;font-size:13px;color:#8a8fa8;width:140px;">Reference Code</td><td style="padding:6px 0;font-size:13px;font-weight:bold;color:#1a2456;">{ref}</td></tr>
+                    <tr><td style="padding:6px 0;font-size:13px;color:#8a8fa8;">Service</td><td style="padding:6px 0;font-size:13px;color:#333;">{row['service']}</td></tr>
+                    <tr><td style="padding:6px 0;font-size:13px;color:#8a8fa8;">Date</td><td style="padding:6px 0;font-size:13px;color:#333;">{pretty(row['day'])}</td></tr>
+                    <tr><td style="padding:6px 0;font-size:13px;color:#8a8fa8;">Time</td><td style="padding:6px 0;font-size:13px;color:#333;">{fmt_time(row['start'])}</td></tr>
+                  </table>
+                </div>"""
+            )
+            send_mail(rec["email"], f"Appointment {status.lower()} ({ref})",
+                      f"Hi {rec['name']},\n\nYour {row['service']} on {pretty(row['day'])} at {fmt_time(row['start'])} is now {status.upper()}.\nReference code: {ref}.",
+                      html_status)
+        except Exception:
+            pass
+        flash(f"Appointment {status.lower()}.", "ok")
+    return redirect(url_for("admin_appointments"))
+
+
+@app.get("/admin/counselors")
+@admin_required
+def admin_counselors():
+    db = get_db()
+    t = time.time()
+    rows = db.execute("SELECT * FROM counselors ORDER BY name").fetchall()
+    # Merge with COUNSELORS dict for programs; fallback to empty list
+    counselors = []
+    for r in rows:
+        progs = COUNSELORS.get(r["username"], (None, []))[1]
+        counselors.append({
+            "username": r["username"],
+            "name": r["name"],
+            "programs": progs,
+            "locked": r["locked_until"] > t,
+        })
+    return render_template("admin_counselors.html", counselors=counselors)
+
+
+@app.route("/admin/counselors/add", methods=["GET", "POST"])
+@admin_required
+def admin_add_counselor():
+    error = ""
+    if request.method == "POST":
+        name     = request.form.get("name", "").strip()
+        username = request.form.get("username", "").strip().lower()
+        pw       = request.form.get("password", "")
+        pw2      = request.form.get("password2", "")
+        programs = [p.strip() for p in request.form.get("programs", "").splitlines() if p.strip()]
+
+        if not name or not username:
+            error = "Name and email are required."
+        elif not EMAIL_RE.match(username):
+            error = "Enter a valid email address."
+        elif len(pw) < 8:
+            error = "Password must be at least 8 characters."
+        elif pw != pw2:
+            error = "Passwords do not match."
+        else:
+            db = get_db()
+            existing = db.execute("SELECT 1 FROM counselors WHERE username=?", (username,)).fetchone()
+            if existing:
+                error = "A counselor with that email already exists."
+            else:
+                db.execute("INSERT INTO counselors(username,name,pw_hash) VALUES(?,?,?)",
+                           (username, name, generate_password_hash(pw)))
+                # Update in-memory COUNSELORS dict for this runtime
+                COUNSELORS[username] = (name, programs)
+                PROGRAM_TO_COUNSELOR.update({p: username for p in programs})
+                audit("admin", "admin_add_counselor", username)
+                flash(f"Counselor '{name}' created.", "ok")
+                return redirect(url_for("admin_counselors"))
+    c = None if request.method == "GET" else {"name": request.form.get("name",""), "username": request.form.get("username",""), "programs": [p.strip() for p in request.form.get("programs","").splitlines() if p.strip()]}
+    return render_template("admin_counselor_form.html", edit=False, c=c, error=error)
+
+
+@app.route("/admin/counselors/<username>/edit", methods=["GET", "POST"])
+@admin_required
+def admin_edit_counselor(username):
+    db = get_db()
+    row = db.execute("SELECT * FROM counselors WHERE username=?", (username,)).fetchone()
+    if not row:
+        abort(404)
+    error = ""
+    current_progs = COUNSELORS.get(username, (None, []))[1]
+    if request.method == "POST":
+        name     = request.form.get("name", "").strip()
+        programs = [p.strip() for p in request.form.get("programs", "").splitlines() if p.strip()]
+        if not name:
+            error = "Name is required."
+        else:
+            db.execute("UPDATE counselors SET name=? WHERE username=?", (name, username))
+            # Update in-memory dicts
+            COUNSELORS[username] = (name, programs)
+            # Remove old mappings then re-add
+            for p, u in list(PROGRAM_TO_COUNSELOR.items()):
+                if u == username:
+                    del PROGRAM_TO_COUNSELOR[p]
+            PROGRAM_TO_COUNSELOR.update({p: username for p in programs})
+            audit("admin", "admin_edit_counselor", username)
+            flash(f"Counselor '{name}' updated.", "ok")
+            return redirect(url_for("admin_counselors"))
+        current_progs = [p.strip() for p in request.form.get("programs","").splitlines() if p.strip()]
+    c = {"username": row["username"], "name": row["name"], "programs": current_progs}
+    return render_template("admin_counselor_form.html", edit=True, c=c, error=error)
+
+
+@app.post("/admin/counselors/<username>/delete")
+@admin_required
+def admin_delete_counselor(username):
+    db = get_db()
+    row = db.execute("SELECT * FROM counselors WHERE username=?", (username,)).fetchone()
+    if not row:
+        abort(404)
+    db.execute("DELETE FROM counselors WHERE username=?", (username,))
+    # Remove from in-memory dicts
+    if username in COUNSELORS:
+        del COUNSELORS[username]
+    for p, u in list(PROGRAM_TO_COUNSELOR.items()):
+        if u == username:
+            del PROGRAM_TO_COUNSELOR[p]
+    audit("admin", "admin_delete_counselor", username)
+    flash(f"Counselor '{row['name']}' deleted.", "ok")
+    return redirect(url_for("admin_counselors"))
+
+
+@app.post("/admin/counselors/<username>/unlock")
+@admin_required
+def admin_unlock_counselor(username):
+    db = get_db()
+    db.execute("UPDATE counselors SET failed=0, locked_until=0 WHERE username=?", (username,))
+    audit("admin", "admin_unlock_counselor", username)
+    flash("Account unlocked.", "ok")
+    return redirect(url_for("admin_counselors"))
+
+
+@app.post("/admin/counselors/<username>/reset-password")
+@admin_required
+def admin_reset_password(username):
+    db = get_db()
+    row = db.execute("SELECT * FROM counselors WHERE username=?", (username,)).fetchone()
+    if not row:
+        abort(404)
+    # Clean old tokens for this user
+    db.execute("DELETE FROM pw_reset_tokens WHERE username=?", (username,))
+    token = secrets.token_urlsafe(32)
+    expires = time.time() + 3600  # 1 hour
+    db.execute("INSERT INTO pw_reset_tokens(token,username,expires) VALUES(?,?,?)",
+               (token, username, expires))
+    reset_url = url_for("counselor_reset_password", token=token, _external=True)
+    html_reset = _html_email(
+        "Password Reset — UA GinhawUA",
+        "Reset your counselor password",
+        f"""<p style="margin:0 0 8px;font-size:16px;font-weight:bold;color:#1a2456;">Password Reset</p>
+        <p style="margin:0 0 20px;font-size:14px;color:#444;">An admin has requested a password reset for your account (<strong>{username}</strong>).</p>
+        <div style="text-align:center;margin:0 0 24px;">
+          <a href="{reset_url}" style="display:inline-block;background:#1a2456;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-size:14px;font-weight:600;">Reset My Password</a>
+        </div>
+        <p style="margin:0;font-size:12px;color:#8a8fa8;">This link expires in 1 hour. If you did not request this, contact your administrator.</p>
+        <p style="margin:8px 0 0;font-size:11px;color:#b0b4c8;">Link: {reset_url}</p>"""
+    )
+    sent = send_mail(username, "Reset your GinhawUA counselor password",
+                     f"Reset your password here (expires in 1 hour):\n{reset_url}",
+                     html_reset)
+    if sent:
+        audit("admin", "admin_reset_pw_sent", username)
+        flash(f"Password reset link sent to {username}.", "ok")
+    else:
+        flash("Could not send email. Check SMTP settings.", "err")
+    return redirect(url_for("admin_counselors"))
+
+
+@app.route("/reset-password/<token>", methods=["GET", "POST"])
+def counselor_reset_password(token):
+    db = get_db()
+    row = db.execute("SELECT * FROM pw_reset_tokens WHERE token=?", (token,)).fetchone()
+    if not row or row["expires"] < time.time():
+        return render_template("error.html", code=400,
+                               msg="This password reset link is invalid or has expired."), 400
+    error = ""
+    if request.method == "POST":
+        pw  = request.form.get("password", "")
+        pw2 = request.form.get("password2", "")
+        if len(pw) < 8:
+            error = "Password must be at least 8 characters."
+        elif pw != pw2:
+            error = "Passwords do not match."
+        else:
+            db.execute("UPDATE counselors SET pw_hash=?, failed=0, locked_until=0 WHERE username=?",
+                       (generate_password_hash(pw), row["username"]))
+            db.execute("DELETE FROM pw_reset_tokens WHERE token=?", (token,))
+            audit(row["username"], "password_reset")
+            flash("Password updated. You can now log in.", "ok")
+            return redirect(url_for("staff_login"))
+    return render_template("admin_reset_password.html", token=token, username=row["username"], error=error)
+
+
+@app.get("/admin/audit")
+@admin_required
+def admin_audit():
+    db = get_db()
+    f_actor  = request.args.get("actor", "")
+    f_action = request.args.get("action", "")
+    f_date   = request.args.get("date", "")
+    page     = max(1, int(request.args.get("page", 1)))
+    per_page = 50
+
+    sql = "SELECT * FROM audit WHERE 1=1"
+    params = []
+    if f_actor:
+        sql += " AND actor LIKE ?"; params.append(f"%{f_actor}%")
+    if f_action:
+        sql += " AND action LIKE ?"; params.append(f"%{f_action}%")
+    if f_date:
+        sql += " AND ts LIKE ?"; params.append(f"{f_date}%")
+    sql += " ORDER BY id DESC LIMIT ? OFFSET ?"
+    params += [per_page + 1, (page - 1) * per_page]
+
+    rows = db.execute(sql, params).fetchall()
+    has_next = len(rows) > per_page
+    logs = rows[:per_page]
+    return render_template("admin_audit.html", logs=logs, page=page, has_next=has_next,
+                           f_actor=f_actor, f_action=f_action, f_date=f_date)
+
+
+@app.get("/admin/settings")
+@admin_required
+def admin_settings():
+    # Convert WORK_BLOCKS minutes → HH:MM
+    def m2t(m): return f"{m // 60:02d}:{m % 60:02d}"
+    am_start = m2t(WORK_BLOCKS[0][0])
+    am_end   = m2t(WORK_BLOCKS[0][1])
+    pm_start = m2t(WORK_BLOCKS[1][0])
+    pm_end   = m2t(WORK_BLOCKS[1][1])
+    return render_template("admin_settings.html", am_start=am_start, am_end=am_end,
+                           pm_start=pm_start, pm_end=pm_end,
+                           services=SERVICES, domain=ALLOWED_DOMAIN)
+
+
+@app.post("/admin/settings/<section>")
+@admin_required
+def admin_settings_save(section):
+    global WORK_BLOCKS, SERVICES, ALLOWED_DOMAIN
+    if section == "hours":
+        def t2m(s):
+            h, mi = map(int, s.split(":"))
+            return h * 60 + mi
+        try:
+            WORK_BLOCKS = [
+                (t2m(request.form["am_start"]), t2m(request.form["am_end"])),
+                (t2m(request.form["pm_start"]), t2m(request.form["pm_end"])),
+            ]
+            audit("admin", "admin_edit_hours")
+            flash("Office hours updated.", "ok")
+        except Exception:
+            flash("Invalid time format.", "err")
+    elif section == "services":
+        raw = request.form.get("services", "")
+        new_svcs = {}
+        for line in raw.splitlines():
+            line = line.strip()
+            if ":" in line:
+                name, dur = line.rsplit(":", 1)
+                name = name.strip()
+                try:
+                    dur = int(dur.strip())
+                    if name and dur > 0:
+                        new_svcs[name] = dur
+                except ValueError:
+                    pass
+        if new_svcs:
+            SERVICES.clear()
+            SERVICES.update(new_svcs)
+            audit("admin", "admin_edit_services")
+            flash("Services updated.", "ok")
+        else:
+            flash("No valid services found. Format: Service Name: 60", "err")
+    elif section == "domain":
+        ALLOWED_DOMAIN = request.form.get("domain", "").strip().lower().lstrip("@")
+        audit("admin", "admin_edit_domain")
+        flash("Allowed domain updated.", "ok")
+    return redirect(url_for("admin_settings"))
 
 
 # On Vercel the app is imported (not run), so the database and counselor

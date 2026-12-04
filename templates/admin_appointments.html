@@ -1,0 +1,106 @@
+{% extends "admin_base.html" %}
+{% block title %}All Appointments{% endblock %}
+{% block styles %}
+<style>
+  .admin-main { padding: 20px 16px; }
+  .panel { padding: 16px; }
+  .filter-bar { flex-wrap: nowrap; gap: 8px; }
+  .filter-bar select, .filter-bar input { font-size: 12px; padding: 6px 8px; }
+  table { font-size: 12px; }
+  th { font-size: 10.5px; padding: 7px 8px; }
+  td { padding: 8px; }
+  .badge-status { font-size: 10px; padding: 2px 7px; }
+  .btn-sm { font-size: 11px; padding: 3px 7px; }
+</style>
+{% endblock %}
+{% block body %}
+<div class="admin-header">
+  <h1>All Appointments</h1>
+  <p>View, filter, and manage every appointment across all counselors.</p>
+</div>
+
+<div class="panel">
+  <form method="get" class="filter-bar">
+    <select name="counselor" class="auto-filter">
+      <option value="">All Counselors</option>
+      {% for c in counselors %}
+      <option value="{{ c.username }}" {{ 'selected' if f_counselor == c.username }}>{{ c.name }}</option>
+      {% endfor %}
+    </select>
+    <select name="status" class="auto-filter">
+      <option value="">All Statuses</option>
+      <option value="Pending" {{ 'selected' if f_status == 'Pending' }}>Pending</option>
+      <option value="Confirmed" {{ 'selected' if f_status == 'Confirmed' }}>Confirmed</option>
+      <option value="Cancelled" {{ 'selected' if f_status == 'Cancelled' }}>Cancelled</option>
+    </select>
+    <input type="date" name="date" value="{{ f_date }}" class="auto-filter">
+    <input type="text" name="ref" value="{{ f_ref }}" placeholder="Search ref…" maxlength="20" style="width:100px;">
+    <button class="btn-sm primary" type="submit">Filter</button>
+    <a class="btn-sm" href="{{ url_for('admin_appointments') }}">Reset</a>
+  </form>
+
+  <div style="overflow-x:auto;margin-top:12px;">
+  <table style="min-width:900px;">
+    <thead>
+      <tr>
+        <th>Ref</th>
+        <th>Name</th>
+        <th>Student No.</th>
+        <th>Email</th>
+        <th>Program</th>
+        <th>Sec</th>
+        <th>Counselor</th>
+        <th>Date</th>
+        <th>Time</th>
+        <th>Service</th>
+        <th>Status</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for item in items %}
+    <tr>
+      <td><code style="font-size:11px;">{{ item.a.ref }}</code></td>
+      <td style="white-space:nowrap;">
+        {% if item.bad %}<em style="color:var(--warn);">⚠ Error</em>
+        {% else %}<strong>{{ item.r.name }}</strong>{% endif %}
+      </td>
+      <td style="white-space:nowrap;">{% if not item.bad %}{{ item.r.student_no }}{% endif %}</td>
+      <td style="font-size:11px;">{% if not item.bad %}{{ item.r.email }}{% endif %}</td>
+      <td style="max-width:140px;font-size:11px;" title="{{ item.r.program if not item.bad }}">
+        {% if not item.bad %}{{ item.r.program | truncate(32) }}{% endif %}
+      </td>
+      <td>{% if not item.bad %}{{ item.r.section }}{% endif %}</td>
+      <td style="white-space:nowrap;font-size:11px;">{{ item.cname }}</td>
+      <td style="white-space:nowrap;">{{ item.a.day | pretty }}</td>
+      <td style="white-space:nowrap;">{{ item.a.start | fmt_time }}</td>
+      <td style="white-space:nowrap;">{{ item.a.service }}</td>
+      <td><span class="badge-status {{ item.a.status }}">{{ item.a.status }}</span></td>
+      <td style="white-space:nowrap;">
+        {% if item.a.status == 'Pending' %}
+        <form class="inline" method="post" action="{{ url_for('admin_appt_action', ref=item.a.ref, action='confirm') }}">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <button class="btn-sm ok" title="Confirm">✓</button>
+        </form>
+        {% endif %}
+        {% if item.a.status != 'Cancelled' %}
+        <form class="inline" method="post" action="{{ url_for('admin_appt_action', ref=item.a.ref, action='cancel') }}">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <button class="btn-sm" style="margin-left:4px;" title="Cancel">✗</button>
+        </form>
+        {% endif %}
+        <form class="inline" method="post" action="{{ url_for('admin_appt_action', ref=item.a.ref, action='delete') }}" data-confirm="Delete {{ item.a.ref }}? This cannot be undone.">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <button class="btn-sm danger" style="margin-left:4px;" title="Delete">🗑</button>
+        </form>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="12" style="color:var(--mute);font-style:italic;">No appointments found.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p style="font-size:12px;color:var(--mute);margin:10px 0 0;">Showing {{ items|length }} appointment(s).</p>
+</div>
+{% endblock %}
