@@ -425,6 +425,9 @@ def csrf_token():
 
 @app.before_request
 def csrf_check():
+    # Skip CSRF on login pages — session may have just been cleared
+    if request.endpoint in ("staff_login", "admin_login"):
+        return
     if request.method == "POST":
         sent = request.headers.get("X-CSRF-Token") or request.form.get("_csrf", "")
         if not hmac.compare_digest(sent, session.get("csrf", "x")):
