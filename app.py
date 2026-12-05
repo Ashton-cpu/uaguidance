@@ -83,7 +83,7 @@ app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("PRODUCTION") == "1",  # HTTPS only
-    PERMANENT_SESSION_LIFETIME=timedelta(minutes=15),  # idle timeout
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=12),  # stay logged in
     MAX_CONTENT_LENGTH=32 * 1024,
 )
 
