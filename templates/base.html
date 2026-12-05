@@ -10,7 +10,7 @@
 </head>
 <body class="{% block body_class %}{% endblock %}">
 <header class="bar"><div class="bar-in">
-  <a class="logo" href="{{ url_for('staff_dashboard') if session.get('staff') else url_for('home') }}">
+  <a class="logo" href="{{ url_for('dashboard') if session.get('staff') else url_for('home') }}">
     <img class="logo-ua" src="{{ url_for('static', filename='ualogo.jpg') }}" alt="University of the Assumption seal">
     <div class="logo-text">
       <span class="logo-univ">UNIVERSITY of the ASSUMPTION</span>
