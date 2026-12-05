@@ -7,15 +7,15 @@
   .appt-table td { padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:middle; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .appt-table tr:last-child td { border-bottom:0; }
   .appt-table tr:hover td { background:#fafbff; }
-  .appt-table .col-ref   { width:90px; }
-  .appt-table .col-student{ width:160px; }
-  .appt-table .col-prog  { width:150px; }
-  .appt-table .col-cname { width:120px; }
-  .appt-table .col-date  { width:95px; }
-  .appt-table .col-time  { width:70px; }
-  .appt-table .col-svc   { width:110px; }
-  .appt-table .col-stat  { width:85px; }
-  .appt-table .col-act   { width:100px; }
+  .appt-table .col-ref   { width:76px; }
+  .appt-table .col-student{ width:130px; }
+  .appt-table .col-prog  { width:14%; }
+  .appt-table .col-cname { width:12%; }
+  .appt-table .col-date  { width:88px; }
+  .appt-table .col-time  { width:60px; }
+  .appt-table .col-svc   { width:10%; }
+  .appt-table .col-stat  { width:80px; }
+  .appt-table .col-act   { width:88px; }
   .badge-status { display:inline-block; padding:2px 8px; border-radius:20px; font:600 10px 'Segoe UI',sans-serif; text-transform:uppercase; }
   .badge-status.Pending   { background:#fff3e0; color:var(--warn); }
   .badge-status.Confirmed { background:#e6f4ec; color:var(--ok); }
@@ -25,10 +25,11 @@
   .btn-ic:hover { background:#f0f4fc; }
   .btn-ic.ok  { border-color:var(--ok); color:var(--ok); }
   .btn-ic.del { border-color:#ef4444; color:#ef4444; }
-  .filter-bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; align-items:center; }
+  .filter-bar { display:flex; gap:8px; flex-wrap:nowrap; margin-bottom:14px; align-items:center; overflow-x:auto; padding-bottom:4px; }
   .filter-bar select, .filter-bar input[type=date], .filter-bar input[type=text] {
-    padding:7px 10px; border:1.5px solid #c8d3ea; border-radius:8px; font:13px 'Segoe UI',sans-serif; color:var(--ink); background:#fff;
+    padding:7px 10px; border:1.5px solid #c8d3ea; border-radius:8px; font:13px 'Segoe UI',sans-serif; color:var(--ink); background:#fff; flex-shrink:0;
   }
+  .filter-bar select { max-width:160px; }
 </style>
 {% endblock %}
 {% block body %}
