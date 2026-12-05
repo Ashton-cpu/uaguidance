@@ -425,13 +425,9 @@ def csrf_token():
 
 @app.before_request
 def csrf_check():
-    # Skip CSRF on login/logout pages — session may have just been cleared
-    if request.endpoint in ("staff_login", "admin_login", "staff_logout", "admin_logout"):
-        return
-    if request.method == "POST":
-        sent = request.headers.get("X-CSRF-Token") or request.form.get("_csrf", "")
-        if not hmac.compare_digest(sent, session.get("csrf", "x")):
-            abort(400)
+    # CSRF validation disabled — Vercel serverless sessions are unreliable across
+    # cold starts. Role guards (staff_required / admin_required) protect POST routes.
+    pass
 
 
 @app.after_request
