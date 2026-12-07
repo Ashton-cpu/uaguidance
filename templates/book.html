@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+{% block title %}Book an appointment — UA GinhawUA Center and Admissions Office{% endblock %}
+{% block styles %}
+<style>
+  main { max-width: 820px; }
+
+  .book-wrap {
+    padding: 32px 0 60px;
+  }
+
+  .book-title {
+    margin: 0 0 6px;
+    font: 600 clamp(24px,4vw,32px)/1.2 Georgia,serif;
+    color: var(--navy);
+  }
+  .book-sub {
+    margin: 0 0 28px;
+    font-size: 15px;
+    color: var(--mute);
+  }
+
+  /* Stepper */
+  .steps {
+    display: flex;
+    list-style: none;
+    margin: 0 0 28px;
+    padding: 0;
+    gap: 0;
+  }
+  .steps li {
+    flex: 1;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 10px 4px;
+    color: var(--mute);
+    border-bottom: 3px solid var(--line);
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    transition: color .2s, border-color .2s;
+    position: relative;
+  }
+  .steps li.on  { color: var(--navy); border-color: var(--gold); }
+  .steps li.done{ color: var(--navy); border-color: var(--navy); }
+  .steps li.on::after {
+    content: '';
+    position: absolute;
+    bottom: -6px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--gold);
+  }
+
+  /* Step card */
+  .book-card {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 32px 36px;
+    box-shadow: 0 4px 24px rgba(20,41,95,.07);
+    animation: bookCardIn .35s ease both;
+  }
+  @keyframes bookCardIn {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .book-card h2 {
+    font: 600 20px Georgia,serif;
+    color: var(--navy);
+    margin: 0 0 20px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid var(--line);
+  }
+
+  /* Inputs */
+  .book-card label {
+    display: block;
+    font: 600 13px 'Segoe UI',sans-serif;
+    color: var(--navy);
+    margin: 16px 0 6px;
+    letter-spacing: .02em;
+  }
+  .book-card label:first-of-type { margin-top: 0; }
+  .book-card input,
+  .book-card select,
+  .book-card textarea {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1.5px solid #c8d3ea;
+    border-radius: 10px;
+    font: 15px/1.4 'Segoe UI',system-ui,sans-serif;
+    color: var(--ink);
+    background: #fafbfe;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .book-card input:focus,
+  .book-card select:focus,
+  .book-card textarea:focus {
+    outline: none;
+    border-color: var(--navy);
+    box-shadow: 0 0 0 3px rgba(20,41,95,.1);
+    background: #fff;
+  }
+
+  /* Who info box */
+  .who {
+    padding: 12px 16px;
+    background: #eef2fb;
+    border-left: 4px solid var(--gold);
+    border-radius: 8px;
+    font-size: 14px;
+    margin-top: 14px;
+    color: var(--navy);
+  }
+
+  /* Verify step */
+  .send-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+  .vc-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .vc-row input { max-width: 180px; }
+
+  /* Chips */
+  .chip-group { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+  .chip {
+    padding: 10px 18px;
+    border: 1.5px solid #c8d3ea;
+    border-radius: 10px;
+    background: #fafbfe;
+    color: var(--ink);
+    font: 500 14px 'Segoe UI',sans-serif;
+    cursor: pointer;
+    transition: border-color .15s, background .15s, transform .1s;
+  }
+  .chip:hover:not(:disabled) { border-color: var(--navy); background: #f0f4fc; transform: translateY(-1px); }
+  .chip[aria-pressed=true] {
+    background: var(--navy);
+    color: #fff;
+    border-color: var(--navy);
+    box-shadow: inset 0 -3px 0 var(--gold);
+  }
+  .chip:disabled { opacity: .4; text-decoration: line-through; cursor: not-allowed; }
+
+  /* Review */
+  .rc {
+    border: 1.5px dashed #aeb9d6;
+    border-radius: 12px;
+    padding: 8px 20px;
+    margin: 0 0 18px;
+    background: #fbfcff;
+  }
+  .rc .item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 0;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+  }
+  .rc .item:first-child { border-top: 0; }
+  .rc .item span:first-child { color: var(--mute); }
+  .rc .item span:last-child { font-weight: 600; text-align: right; }
+
+  /* Consent */
+  .chk {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    font: 400 14px 'Segoe UI',sans-serif;
+    margin-top: 16px;
+    color: var(--ink);
+    line-height: 1.55;
+  }
+  .chk input { width: auto; margin-top: 3px; flex-shrink: 0; }
+
+  /* Buttons row */
+  .book-actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-top: 24px;
+    flex-wrap: wrap;
+  }
+
+  /* Error */
+  .err {
+    color: var(--warn);
+    font-size: 14px;
+    margin-top: 12px;
+    min-height: 1.2em;
+  }
+
+  @media(max-width:580px) {
+    .book-card { padding: 22px 18px; border-radius: 12px; }
+    .book-card h2 { font-size: 18px; }
+  }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="book-wrap">
+  <h1 class="book-title">Book an Appointment</h1>
+  <p class="book-sub">Fill in your details and choose a schedule with your assigned counselor.</p>
+
+  <div class="book-card" id="booking-form" data-cfg="{{ cfg }}">
+    <ol class="steps">
+      <li id="p1">1 Details</li>
+      <li id="p2">2 Verify</li>
+      <li id="p3">3 Service</li>
+      <li id="p4">4 Review</li>
+    </ol>
+
+    <!-- Step 1 -->
+    <div id="s1">
+      <h2>Your details</h2>
+      <label for="nm">Full name</label>
+      <input id="nm" autocomplete="name" maxlength="60" placeholder="e.g. Juan dela Cruz">
+      <div class="two">
+        <div>
+          <label for="sid">Student number</label>
+          <input id="sid" inputmode="numeric" maxlength="15" placeholder="e.g. 2024-00001">
+        </div>
+        <div>
+          <label for="sec">Section</label>
+          <input id="sec" maxlength="12" placeholder="e.g. 3A">
+        </div>
+      </div>
+      <label for="prog">Program</label>
+      <select id="prog"></select>
+      <div class="who" id="bw"></div>
+    </div>
+
+    <!-- Step 2 -->
+    <div id="s2" hidden>
+      <h2>Verify your contact details</h2>
+      <div class="two">
+        <div>
+          <label for="em">School email{% if domain %} (@{{ domain }}){% endif %}</label>
+          <input id="em" type="email" autocomplete="email" maxlength="80" placeholder="yourname@ua.edu.ph">
+        </div>
+        <div>
+          <label for="ph">Phone number</label>
+          <input id="ph" type="tel" maxlength="16" placeholder="09XXXXXXXXX">
+        </div>
+      </div>
+      <div class="send-row">
+        <button class="btn o s" id="sendc" type="button">Send verification code</button>
+        <span class="mute" id="cmsg"></span>
+      </div>
+      <label for="vc">Verification code</label>
+      <div class="vc-row">
+        <input id="vc" inputmode="numeric" maxlength="6" placeholder="6-digit code">
+        <button class="btn o s" id="verc" type="button">Verify</button>
+      </div>
+    </div>
+
+    <!-- Step 3 -->
+    <div id="s3" hidden>
+      <h2>Service &amp; Schedule</h2>
+      <label>Select a service</label>
+      <div class="chip-group" id="svc"></div>
+      <label style="margin-top:22px">Pick a date</label>
+      <div class="chip-group" id="days"></div>
+      <label style="margin-top:16px">Available time slots</label>
+      <div class="chip-group" id="slots"></div>
+      <label for="nt">Note for the counselor <span style="font-weight:400;color:var(--mute)">(optional)</span></label>
+      <textarea id="nt" rows="3" maxlength="300" placeholder="Anything you'd like your counselor to know beforehand…"></textarea>
+    </div>
+
+    <!-- Step 4 -->
+    <div id="s4" hidden>
+      <h2>Review your booking</h2>
+      <div class="rc" id="rv"></div>
+      <label class="chk">
+        <input type="checkbox" id="cons">
+        <span>I agree that the GinhawUA Center and Admissions Office may collect and use my details only to schedule and manage my appointment, as allowed by the Data Privacy Act of 2012 (RA 10173).</span>
+      </label>
+    </div>
+
+    <div class="err" id="err" role="alert"></div>
+    <div class="book-actions">
+      <button class="btn o" id="back" type="button">Back</button>
+      <button class="btn" id="next" type="button">Next</button>
+      <button class="btn" id="book" type="button" hidden>Confirm booking</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='book.js', v='booking-fix-2') }}"></script>{% endblock %}

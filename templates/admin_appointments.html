@@ -1,0 +1,123 @@
+{% extends "admin_base.html" %}
+{% block title %}All Appointments{% endblock %}
+{% block styles %}
+<style>
+  .appt-table { width:100%; border-collapse:collapse; font-size:12px; table-layout:fixed; }
+  .appt-table th { text-align:left; padding:9px 10px; background:#f4f6fb; color:#6b7280; font:600 10.5px 'Segoe UI',sans-serif; text-transform:uppercase; letter-spacing:.05em; border-bottom:2px solid var(--line); overflow:hidden; }
+  .appt-table td { padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:middle; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .appt-table tr:last-child td { border-bottom:0; }
+  .appt-table tr:hover td { background:#fafbff; }
+  .appt-table .col-ref   { width:76px; }
+  .appt-table .col-student{ width:130px; }
+  .appt-table .col-prog  { width:14%; }
+  .appt-table .col-cname { width:12%; }
+  .appt-table .col-date  { width:88px; }
+  .appt-table .col-time  { width:60px; }
+  .appt-table .col-svc   { width:10%; }
+  .appt-table .col-stat  { width:80px; }
+  .appt-table .col-act   { width:88px; }
+  .badge-status { display:inline-block; padding:2px 8px; border-radius:20px; font:600 10px 'Segoe UI',sans-serif; text-transform:uppercase; }
+  .badge-status.Pending   { background:#fff3e0; color:var(--warn); }
+  .badge-status.Confirmed { background:#e6f4ec; color:var(--ok); }
+  .badge-status.Cancelled { background:#f2f2f2; color:#888; }
+  .act-btns { display:flex; gap:4px; }
+  .btn-ic { background:none; border:1px solid #c8d3ea; border-radius:6px; cursor:pointer; padding:3px 7px; font-size:12px; line-height:1.4; }
+  .btn-ic:hover { background:#f0f4fc; }
+  .btn-ic.ok  { border-color:var(--ok); color:var(--ok); }
+  .btn-ic.del { border-color:#ef4444; color:#ef4444; }
+  .filter-bar { display:flex; gap:8px; flex-wrap:nowrap; margin-bottom:14px; align-items:center; overflow-x:auto; padding-bottom:4px; }
+  .filter-bar select, .filter-bar input[type=date], .filter-bar input[type=text] {
+    padding:7px 10px; border:1.5px solid #c8d3ea; border-radius:8px; font:13px 'Segoe UI',sans-serif; color:var(--ink); background:#fff; flex-shrink:0;
+  }
+  .filter-bar select { max-width:160px; }
+</style>
+{% endblock %}
+{% block body %}
+<div class="admin-header">
+  <h1>All Appointments</h1>
+  <p>View, filter, and manage every appointment across all counselors.</p>
+</div>
+
+<div class="panel">
+  <form method="get" class="filter-bar">
+    <select name="counselor" class="auto-filter">
+      <option value="">All Counselors</option>
+      {% for c in counselors %}
+      <option value="{{ c.username }}" {{ 'selected' if f_counselor == c.username }}>{{ c.name }}</option>
+      {% endfor %}
+    </select>
+    <select name="status" class="auto-filter">
+      <option value="">All Statuses</option>
+      <option value="Pending"   {{ 'selected' if f_status == 'Pending' }}>Pending</option>
+      <option value="Confirmed" {{ 'selected' if f_status == 'Confirmed' }}>Confirmed</option>
+      <option value="Cancelled" {{ 'selected' if f_status == 'Cancelled' }}>Cancelled</option>
+    </select>
+    <input type="date" name="date" value="{{ f_date }}" class="auto-filter">
+    <input type="text" name="ref" value="{{ f_ref }}" placeholder="Search ref…" maxlength="20" style="width:100px;">
+    <button class="btn-sm primary" type="submit">Filter</button>
+    <a class="btn-sm" href="{{ url_for('admin_appointments') }}">Reset</a>
+  </form>
+
+  <table class="appt-table">
+    <thead>
+      <tr>
+        <th class="col-ref">Ref</th>
+        <th class="col-student">Student</th>
+        <th class="col-prog">Program</th>
+        <th class="col-cname">Counselor</th>
+        <th class="col-date">Date</th>
+        <th class="col-time">Time</th>
+        <th class="col-svc">Service</th>
+        <th class="col-stat">Status</th>
+        <th class="col-act">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for item in items %}
+    <tr>
+      <td class="col-ref"><code style="font-size:11px;">{{ item.a.ref }}</code></td>
+      <td class="col-student" title="{{ item.r.name if not item.bad }} — {{ item.r.student_no if not item.bad }}">
+        {% if item.bad %}
+          <em style="color:var(--warn);">⚠ Error</em>
+        {% else %}
+          <div style="font-weight:600;">{{ item.r.name }}</div>
+          <div style="font-size:11px;color:var(--mute);">{{ item.r.student_no }} · {{ item.r.section }}</div>
+        {% endif %}
+      </td>
+      <td class="col-prog" title="{{ item.r.program if not item.bad }}">
+        {% if not item.bad %}{{ item.r.program | truncate(28) }}{% endif %}
+      </td>
+      <td class="col-cname" title="{{ item.cname }}">{{ item.cname | truncate(18) }}</td>
+      <td class="col-date">{{ item.a.day | pretty }}</td>
+      <td class="col-time">{{ item.a.start | fmt_time }}</td>
+      <td class="col-svc">{{ item.a.service }}</td>
+      <td class="col-stat"><span class="badge-status {{ item.a.status }}">{{ item.a.status }}</span></td>
+      <td class="col-act">
+        <div class="act-btns">
+          {% if item.a.status == 'Pending' %}
+          <form class="inline" method="post" action="{{ url_for('admin_appt_action', ref=item.a.ref, action='confirm') }}">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <button class="btn-ic ok" title="Confirm">✓</button>
+          </form>
+          {% endif %}
+          {% if item.a.status != 'Cancelled' %}
+          <form class="inline" method="post" action="{{ url_for('admin_appt_action', ref=item.a.ref, action='cancel') }}">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <button class="btn-ic" title="Cancel">✗</button>
+          </form>
+          {% endif %}
+          <form class="inline" method="post" action="{{ url_for('admin_appt_action', ref=item.a.ref, action='delete') }}" data-confirm="Delete {{ item.a.ref }}? This cannot be undone.">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <button class="btn-ic del" title="Delete">🗑</button>
+          </form>
+        </div>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="9" style="text-align:center;color:var(--mute);font-style:italic;padding:24px;">No appointments found.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p style="font-size:12px;color:var(--mute);margin:10px 0 0;">Showing {{ items|length }} appointment(s).</p>
+</div>
+{% endblock %}

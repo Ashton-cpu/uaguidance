@@ -1,0 +1,65 @@
+{% extends "admin_base.html" %}
+{% block title %}System Settings{% endblock %}
+{% block body %}
+<div class="admin-header">
+  <h1>System Settings</h1>
+  <p>Configure office hours, services, and allowed email domain.</p>
+</div>
+
+<div class="panel" style="max-width:640px;">
+  <h3>Office Hours</h3>
+  <form method="post" action="{{ url_for('admin_settings_save', section='hours') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="form-row">
+      <div class="form-group">
+        <label>Morning Start</label>
+        <input name="am_start" type="time" value="{{ am_start }}" required>
+      </div>
+      <div class="form-group">
+        <label>Morning End</label>
+        <input name="am_end" type="time" value="{{ am_end }}" required>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Afternoon Start</label>
+        <input name="pm_start" type="time" value="{{ pm_start }}" required>
+      </div>
+      <div class="form-group">
+        <label>Afternoon End</label>
+        <input name="pm_end" type="time" value="{{ pm_end }}" required>
+      </div>
+    </div>
+    <button class="btn-sm primary" type="submit">Save Hours</button>
+    <p style="font-size:12px;color:var(--mute);margin:8px 0 0;">Changes take effect immediately for new bookings.</p>
+  </form>
+</div>
+
+<div class="panel" style="max-width:640px;">
+  <h3>Services</h3>
+  <form method="post" action="{{ url_for('admin_settings_save', section='services') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="form-group" style="margin-bottom:12px;">
+      <label>Services (one per line, format: <code>Service Name: duration_minutes</code>)</label>
+      <textarea name="services" rows="6" style="padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-size:13px;resize:vertical;">{% for name, dur in services.items() %}{{ name }}: {{ dur }}
+{% endfor %}</textarea>
+    </div>
+    <button class="btn-sm primary" type="submit">Save Services</button>
+  </form>
+</div>
+
+<div class="panel" style="max-width:640px;">
+  <h3>Allowed Email Domain</h3>
+  <form method="post" action="{{ url_for('admin_settings_save', section='domain') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="form-row">
+      <div class="form-group">
+        <label>Allowed Domain (leave blank to allow all)</label>
+        <input name="domain" value="{{ domain }}" maxlength="80" placeholder="ua.edu.ph">
+      </div>
+    </div>
+    <button class="btn-sm primary" type="submit">Save Domain</button>
+    <p style="font-size:12px;color:var(--mute);margin:8px 0 0;">Students must use an email ending in @[this domain] to book.</p>
+  </form>
+</div>
+{% endblock %}

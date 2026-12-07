@@ -1,0 +1,55 @@
+{% extends "admin_base.html" %}
+{% block title %}{{ 'Edit' if edit else 'Add' }} Counselor{% endblock %}
+{% block body %}
+<div class="admin-header">
+  <h1>{{ 'Edit' if edit else 'Add' }} Counselor</h1>
+  <p>{{ 'Update counselor details.' if edit else 'Create a new counselor account.' }}</p>
+</div>
+
+<div class="panel" style="max-width:640px;">
+<form method="post" autocomplete="off">
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+
+<div class="form-row">
+  <div class="form-group">
+    <label>Full Name</label>
+    <input name="name" value="{{ c.name if c else '' }}" maxlength="80" required placeholder="Ms. Juan Dela Cruz">
+  </div>
+</div>
+
+<div class="form-row">
+  <div class="form-group">
+    <label>Email / Username</label>
+    <input name="username" type="email" value="{{ c.username if c else '' }}" maxlength="120" required placeholder="juan.delacruz@ua.edu.ph" {{ 'readonly style=background:#f4f6fb' if edit }}>
+  </div>
+</div>
+
+{% if not edit %}
+<div class="form-row">
+  <div class="form-group">
+    <label>Password</label>
+    <input name="password" type="password" maxlength="80" required minlength="8" placeholder="Minimum 8 characters">
+  </div>
+  <div class="form-group">
+    <label>Confirm Password</label>
+    <input name="password2" type="password" maxlength="80" required minlength="8" placeholder="Repeat password">
+  </div>
+</div>
+{% endif %}
+
+<div class="form-group" style="margin-bottom:14px;">
+  <label>Programs Assigned (one per line)</label>
+  <textarea name="programs" rows="8" style="padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-size:13px;resize:vertical;" placeholder="Bachelor of Science in Nursing&#10;Bachelor of Science in Psychology">{{ c.programs | join('\n') if c else '' }}</textarea>
+</div>
+
+{% if error %}
+<div class="flash err">{{ error }}</div>
+{% endif %}
+
+<div style="display:flex;gap:10px;margin-top:4px;">
+  <button class="btn-sm primary" type="submit" style="padding:8px 18px;font-size:14px;">{{ 'Save Changes' if edit else 'Create Counselor' }}</button>
+  <a class="btn-sm" href="{{ url_for('admin_counselors') }}" style="padding:8px 14px;font-size:14px;">Cancel</a>
+</div>
+</form>
+</div>
+{% endblock %}

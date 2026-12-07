@@ -1,0 +1,40 @@
+{% extends "admin_base.html" %}
+{% block title %}Admin Dashboard{% endblock %}
+{% block body %}
+<div class="admin-header">
+  <h1>Dashboard</h1>
+  <p>Overview of all appointments in the system.</p>
+</div>
+
+<div class="stats-row">
+  <div class="stat-card c-pending"><div class="num">{{ pending }}</div><div class="lbl">Pending</div></div>
+  <div class="stat-card c-ok"><div class="num">{{ confirmed }}</div><div class="lbl">Confirmed</div></div>
+  <div class="stat-card c-cancel"><div class="num">{{ cancelled }}</div><div class="lbl">Cancelled</div></div>
+  <div class="stat-card"><div class="num">{{ total }}</div><div class="lbl">Total</div></div>
+  <div class="stat-card"><div class="num">{{ counselor_count }}</div><div class="lbl">Counselors</div></div>
+</div>
+
+<div class="panel">
+  <h3>Recent Appointments (last 10)</h3>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>Ref</th><th>Student</th><th>Counselor</th><th>Date</th><th>Service</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for item in recent %}
+    <tr>
+      <td><code>{{ item.a.ref }}</code></td>
+      <td>{% if item.bad %}<em style="color:var(--warn);">⚠ Corrupted</em>{% else %}{{ item.r.name }}<br><small style="color:var(--mute);">{{ item.r.student_no }}</small>{% endif %}</td>
+      <td style="font-size:12.5px;">{{ item.cname }}</td>
+      <td style="white-space:nowrap;">{{ item.a.day | pretty }}<br><small style="color:var(--mute);">{{ item.a.start | fmt_time }}</small></td>
+      <td>{{ item.a.service }}</td>
+      <td><span class="badge-status {{ item.a.status }}">{{ item.a.status }}</span></td>
+      <td><a class="btn-sm" href="{{ url_for('admin_appointments') }}?ref={{ item.a.ref }}">View</a></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" style="color:var(--mute);font-style:italic;">No appointments yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}
