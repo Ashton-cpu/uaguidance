@@ -25,11 +25,12 @@
   .btn-ic:hover { background:#f0f4fc; }
   .btn-ic.ok  { border-color:var(--ok); color:var(--ok); }
   .btn-ic.del { border-color:#ef4444; color:#ef4444; }
-  .filter-bar { display:flex; gap:8px; flex-wrap:nowrap; margin-bottom:14px; align-items:center; overflow-x:auto; padding-bottom:4px; }
+  .filter-bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; align-items:center; }
   .filter-bar select, .filter-bar input[type=date], .filter-bar input[type=text] {
-    padding:7px 10px; border:1.5px solid #c8d3ea; border-radius:8px; font:13px 'Segoe UI',sans-serif; color:var(--ink); background:#fff; flex-shrink:0;
+    padding:7px 10px; border:1.5px solid #c8d3ea; border-radius:8px; font:13px 'Segoe UI',sans-serif; color:var(--ink); background:#fff;
   }
   .filter-bar select { max-width:160px; }
+  .filter-bar input[type=date] { width:150px; }
 </style>
 {% endblock %}
 {% block body %}
