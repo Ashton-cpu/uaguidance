@@ -197,6 +197,9 @@ CREATE TABLE IF NOT EXISTS pw_reset_tokens(
     token TEXT PRIMARY KEY, username TEXT NOT NULL, expires REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(
     key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS counselor_programs(
+    username TEXT NOT NULL, program TEXT NOT NULL,
+    PRIMARY KEY (username, program));
 """
 
 PG_SCHEMA = [
@@ -215,6 +218,9 @@ PG_SCHEMA = [
         token TEXT PRIMARY KEY, username TEXT NOT NULL, expires DOUBLE PRECISION NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS settings(
         key TEXT PRIMARY KEY, value TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS counselor_programs(
+        username TEXT NOT NULL, program TEXT NOT NULL,
+        PRIMARY KEY (username, program))""",
 ]
 
 
@@ -266,6 +272,31 @@ def seed():
             print(f"  {user} — password from environment variable")
         else:
             print(f"  {user} — no password set; admin must send reset link")
+    db.close()
+
+
+def load_programs_from_db():
+    """Load counselor programs from DB into PROGRAM_TO_COUNSELOR dict."""
+    db = connect()
+    rows = db.execute("SELECT username, program FROM counselor_programs").fetchall()
+    db.close()
+    if rows:
+        PROGRAM_TO_COUNSELOR.clear()
+        for r in rows:
+            PROGRAM_TO_COUNSELOR[r["program"]] = r["username"]
+
+
+def seed_programs():
+    """Seed counselor_programs table from hardcoded COUNSELORS dict if empty."""
+    db = connect()
+    existing = db.execute("SELECT COUNT(*) c FROM counselor_programs").fetchone()["c"]
+    if existing == 0:
+        for username, (_, progs) in COUNSELORS.items():
+            for prog in progs:
+                db.execute(
+                    "INSERT INTO counselor_programs(username, program) VALUES(?,?) ON CONFLICT DO NOTHING",
+                    (username, prog)
+                )
     db.close()
 
 
@@ -427,7 +458,9 @@ def csrf_token():
 def csrf_check():
     # CSRF validation disabled — Vercel serverless sessions are unreliable across
     # cold starts. Role guards (staff_required / admin_required) protect POST routes.
-    pass
+    # Reload programs from DB on every request so Vercel cold starts stay in sync.
+    if ON_VERCEL and not PROGRAM_TO_COUNSELOR:
+        load_programs_from_db()
 
 
 @app.after_request
@@ -1042,14 +1075,16 @@ def admin_counselors():
     db = get_db()
     t = time.time()
     rows = db.execute("SELECT * FROM counselors ORDER BY name").fetchall()
-    # Merge with COUNSELORS dict for programs; fallback to empty list
+    prog_rows = db.execute("SELECT username, program FROM counselor_programs").fetchall()
+    progs_by_user = {}
+    for pr in prog_rows:
+        progs_by_user.setdefault(pr["username"], []).append(pr["program"])
     counselors = []
     for r in rows:
-        progs = COUNSELORS.get(r["username"], (None, []))[1]
         counselors.append({
             "username": r["username"],
             "name": r["name"],
-            "programs": progs,
+            "programs": progs_by_user.get(r["username"], []),
             "locked": r["locked_until"] > t,
         })
     return render_template("admin_counselors.html", counselors=counselors)
@@ -1082,6 +1117,11 @@ def admin_add_counselor():
             else:
                 db.execute("INSERT INTO counselors(username,name,pw_hash) VALUES(?,?,?)",
                            (username, name, generate_password_hash(pw)))
+                for prog in programs:
+                    db.execute(
+                        "INSERT INTO counselor_programs(username, program) VALUES(?,?) ON CONFLICT DO NOTHING",
+                        (username, prog)
+                    )
                 # Update in-memory COUNSELORS dict for this runtime
                 COUNSELORS[username] = (name, programs)
                 PROGRAM_TO_COUNSELOR.update({p: username for p in programs})
@@ -1100,7 +1140,8 @@ def admin_edit_counselor(username):
     if not row:
         abort(404)
     error = ""
-    current_progs = COUNSELORS.get(username, (None, []))[1]
+    current_progs = [r["program"] for r in db.execute(
+        "SELECT program FROM counselor_programs WHERE username=?", (username,)).fetchall()]
     if request.method == "POST":
         name     = request.form.get("name", "").strip()
         programs = [p.strip() for p in request.form.get("programs", "").splitlines() if p.strip()]
@@ -1108,9 +1149,15 @@ def admin_edit_counselor(username):
             error = "Name is required."
         else:
             db.execute("UPDATE counselors SET name=? WHERE username=?", (name, username))
+            # Update programs in DB
+            db.execute("DELETE FROM counselor_programs WHERE username=?", (username,))
+            for prog in programs:
+                db.execute(
+                    "INSERT INTO counselor_programs(username, program) VALUES(?,?) ON CONFLICT DO NOTHING",
+                    (username, prog)
+                )
             # Update in-memory dicts
             COUNSELORS[username] = (name, programs)
-            # Remove old mappings then re-add
             for p, u in list(PROGRAM_TO_COUNSELOR.items()):
                 if u == username:
                     del PROGRAM_TO_COUNSELOR[p]
@@ -1131,6 +1178,7 @@ def admin_delete_counselor(username):
     if not row:
         abort(404)
     db.execute("DELETE FROM counselors WHERE username=?", (username,))
+    db.execute("DELETE FROM counselor_programs WHERE username=?", (username,))
     # Remove from in-memory dicts
     if username in COUNSELORS:
         del COUNSELORS[username]
@@ -1305,12 +1353,16 @@ def admin_settings_save(section):
 if ON_VERCEL:
     init_db()
     seed()
+    seed_programs()
+    load_programs_from_db()
 
 
 if __name__ == "__main__":
     init_db()
     update_counselor_names()
     seed()
+    seed_programs()
+    load_programs_from_db()
 
     print("===================================")
     print("UA GUIDANCE OFFICE SYSTEM")
